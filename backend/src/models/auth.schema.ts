@@ -5,7 +5,8 @@ export const registerSchema = z.object({
     phone: z.string().regex(/^[0-9]{10}$/, 'Số điện thoại phải bao gồm 10 chữ số'),
     fullName: z.string().min(2, 'Họ tên phải từ 2 ký tự trở lên'),
     password: z.string().min(6, 'Mật khẩu phải từ 6 ký tự trở lên'),
-    role: z.enum(['CUSTOMER', 'WORKER', 'ADMIN']).default('CUSTOMER'),
+    // KHÔNG cho phép ADMIN: đây là API công khai. Tài khoản admin chỉ tạo trên máy chủ.
+    role: z.enum(['CUSTOMER', 'WORKER']).default('CUSTOMER'),
     specialty: z.string().optional(),
     identityNumber: z.string().optional(),
     idImageFront: z.string().optional(),

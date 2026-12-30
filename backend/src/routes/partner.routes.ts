@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { PartnerController } from '../controllers/PartnerController';
 import { authMiddleware, requireRole } from '../middleware/auth';
 import { validate } from '../middleware/validate';
-import { acceptJobSchema, createQuoteSchema, walletDepositSchema, completeJobSchema, kycResubmitSchema } from '../models/partner.schema';
+import { acceptJobSchema, createQuoteSchema, walletDepositSchema, completeJobSchema, kycResubmitSchema, withdrawSchema } from '../models/partner.schema';
 
 const router = Router();
 
@@ -30,7 +30,7 @@ router.get('/schedule', PartnerController.getSchedule);
 router.get('/messages', PartnerController.getMessages);
 router.get('/profile', PartnerController.getProfile);
 router.patch('/profile', PartnerController.updateProfile);
-router.post('/withdraw', PartnerController.withdraw);
+router.post('/withdraw', validate(withdrawSchema), PartnerController.withdraw);
 
 // Routes mới: KYC re-submit + reviews
 router.post('/kyc/resubmit', validate(kycResubmitSchema), PartnerController.resubmitKyc);

@@ -9,6 +9,7 @@ export const createBookingSchema = z.object({
     scheduledAt: z.string().optional(),
     notes: z.string().optional(),
     images: z.array(z.string()).optional(),
+    // App cũ vẫn gửi totalPrice; máy chủ bỏ qua và luôn dùng giá trong bảng dịch vụ.
     totalPrice: z.number().min(0).optional(),
     paymentMethod: z.enum(['CASH', 'WALLET']).default('CASH'),
   }),

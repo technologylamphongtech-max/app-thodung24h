@@ -5,7 +5,7 @@ import { NotificationController } from './NotificationController';
 export class BookingController {
   static async createBooking(req: Request, res: Response) {
     try {
-      const { serviceId, address, lat, lng, scheduledAt, notes, images, totalPrice, paymentMethod, voucherCode } = req.body;
+      const { serviceId, address, lat, lng, scheduledAt, notes, images, paymentMethod, voucherCode } = req.body;
 
       const customerId = (req as any).user?.id;
       if (!customerId) {
@@ -19,7 +19,8 @@ export class BookingController {
 
       // Bug wave 3 #2: tính voucher discount nếu khách áp mã. Verify lại server-side
       // để tránh FE bypass discount tự do.
-      let rawTotal = totalPrice || serviceExists.basePrice;
+      // Giá luôn lấy từ bảng dịch vụ, không tin totalPrice do client gửi lên.
+      const rawTotal = serviceExists.basePrice;
       let finalTotal = rawTotal;
       let voucherClaim: any = null;
       if (voucherCode) {
@@ -361,9 +362,26 @@ export class BookingController {
         return res.status(404).json({ success: false, message: 'Booking not found' });
       }
 
+      const viewer = (req as any).user;
+      const canViewAll =
+        viewer.role === 'ADMIN' || booking.customerId === viewer.id || booking.workerId === viewer.id;
+
+      if (!canViewAll) {
+        // Thợ được xem trước đơn đang chờ để quyết định nhận, nhưng chưa thấy SĐT khách và giao dịch.
+        const isOpenJob = viewer.role === 'WORKER' && booking.status === 'PENDING' && !booking.workerId;
+        if (!isOpenJob) {
+          return res.status(404).json({ success: false, message: 'Booking not found' });
+        }
+        return res.json({
+          success: true,
+          data: { ...booking, customer: { ...booking.customer, phone: null }, transactions: [] },
+        });
+      }
+
       res.json({ success: true, data: booking });
     } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message });
+      console.error('Get Booking Details Error:', error);
+      res.status(500).json({ success: false, message: 'Lỗi hệ thống khi lấy chi tiết đơn hàng' });
     }
   }
 }

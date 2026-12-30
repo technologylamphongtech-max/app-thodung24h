@@ -775,10 +775,15 @@ export class PartnerController {
       // Thực hiện trong transaction để đảm bảo tính nhất quán
       const result = await prisma.$transaction(async (tx) => {
         // 1. Trừ tiền ví ngay lập tức (Khóa số dư)
-        await tx.workerProfile.update({
-          where: { id: userId },
+        // Điều kiện balance >= amount nằm trong cùng câu lệnh để hai yêu cầu
+        // gửi cùng lúc không thể rút vượt số dư.
+        const locked = await tx.workerProfile.updateMany({
+          where: { id: userId, balance: { gte: amount } },
           data: { balance: { decrement: amount } }
         });
+        if (locked.count !== 1) {
+          throw Object.assign(new Error('Số dư không đủ để thực hiện yêu cầu này'), { __status: 400 });
+        }
 
         // 2. Tạo lịch sử giao dịch chờ duyệt
         return await tx.paymentTransaction.create({
@@ -801,6 +806,9 @@ export class PartnerController {
       
       res.json({ success: true, message: 'Yêu cầu rút tiền đã được gửi. Số dư của bạn đã được tạm khóa để chờ Admin xử lý.', data: result });
     } catch (error: any) {
+      if (error?.__status) {
+        return res.status(error.__status).json({ success: false, message: error.message });
+      }
       console.error('Lỗi rút tiền:', error);
       res.status(500).json({ success: false, message: 'Lỗi hệ thống khi yêu cầu rút tiền' });
     }

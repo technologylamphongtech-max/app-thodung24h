@@ -28,3 +28,5 @@ GoogleService-Info.plist
 Pods/
 DerivedData/
 .DS_Store
+# Tai khoan nhan tien, chi dien tren may chu
+nap-tien.json

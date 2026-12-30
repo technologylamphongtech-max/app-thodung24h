@@ -35,7 +35,7 @@ export class AuthController {
           phone,
           fullName,
           password: hashedPassword,
-          role: role || 'CUSTOMER',
+          role: role === 'WORKER' ? 'WORKER' : 'CUSTOMER',
         }
       });
 
@@ -109,7 +109,8 @@ export class AuthController {
 
       const user = await prisma.user.findUnique({
         where: { phone },
-        include: { workerProfile: true }
+        include: { workerProfile: true },
+        omit: { password: false }
       });
 
       if (!user) {
@@ -201,7 +202,7 @@ export class AuthController {
     }
   }
 
-  // POST /auth/check-phone { phone } — trả {exists: boolean, role?: string}.
+  // POST /auth/check-phone { phone } — trả {exists: boolean}. Không trả role để tránh dò số của admin.
   // Dùng trước OTP để báo sớm cho user nếu phone đã đăng ký (bug fix).
   static async checkPhone(req: Request, res: Response) {
     try {
@@ -209,11 +210,10 @@ export class AuthController {
       if (!/^0[0-9]{9}$/.test(phone)) {
         return res.status(400).json({ success: false, message: 'Số điện thoại không hợp lệ' });
       }
-      const user = await prisma.user.findUnique({ where: { phone }, select: { role: true, status: true } });
+      const user = await prisma.user.findUnique({ where: { phone }, select: { id: true } });
       res.json({
         success: true,
         exists: !!user,
-        role: user?.role || null,
       });
     } catch (error: any) {
       console.error('checkPhone error:', error);

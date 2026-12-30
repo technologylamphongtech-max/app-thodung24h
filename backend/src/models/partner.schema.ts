@@ -23,6 +23,13 @@ export const walletDepositSchema = z.object({
   })
 });
 
+// Số tiền rút phải là số nguyên dương: số âm sẽ làm TĂNG số dư ví.
+export const withdrawSchema = z.object({
+  body: z.object({
+    amount: z.number().int().positive({ message: "Số tiền rút phải lớn hơn 0" }),
+  })
+});
+
 export const completeJobSchema = z.object({
   body: z.object({
     bookingId: z.string().uuid({ message: "ID đơn hàng không hợp lệ" }),
