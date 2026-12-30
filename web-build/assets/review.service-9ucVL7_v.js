@@ -1,0 +1,1 @@
+import{t as e}from"./apiClient-DMMkuQQn.js";var t={createReview:async(t,n,r)=>{let{data:i}=await e.post(`/reviews`,{bookingId:t,rating:n,comment:r});return i},getReviewByBooking:async t=>{let{data:n}=await e.get(`/reviews/booking/${t}`);return n}};export{t};

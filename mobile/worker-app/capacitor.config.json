@@ -1,0 +1,10 @@
+{
+  "appId": "com.thodung.worker",
+  "appName": "Tho Dung Pro",
+  "webDir": "www",
+  "server": {
+    "url": "https://app.thodung24h.com/worker.html",
+    "cleartext": false,
+    "androidScheme": "https"
+  }
+}

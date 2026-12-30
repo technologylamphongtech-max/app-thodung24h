@@ -1,0 +1,1 @@
+import{n as e,r as t}from"./preload-helper-C2lVqlzL.js";t();var n=e();function r({children:e}){return(0,n.jsx)(`div`,{className:`mobile-frame`,children:e})}export{r as t};

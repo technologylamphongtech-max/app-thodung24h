@@ -1,0 +1,278 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User Model
+model User {
+  id          String   @id @default(uuid())
+  phone       String   @unique
+  email       String?  @unique
+  fullName    String
+  password    String
+  role        Role     @default(CUSTOMER)
+  status      Status   @default(ACTIVE)
+  avatarUrl   String?
+  balance     Float    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workerProfile WorkerProfile?
+  bookings      Booking[]      @relation("CustomerBookings")
+  jobs          Booking[]      @relation("WorkerJobs")
+  transactions  PaymentTransaction[]
+  customerReviews Review[]      @relation("CustomerReviews")
+  workerReviews   Review[]      @relation("WorkerReviews")
+  addresses     Address[]
+  voucherClaims VoucherClaim[]
+}
+
+// Address book: customer lưu nhiều địa chỉ (nhà, công ty, ...) để booking nhanh.
+model Address {
+  id        String   @id @default(uuid())
+  userId    String
+  label     String   // "Nhà", "Công ty", ...
+  address   String   // Full street address
+  lat       Float?
+  lng       Float?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Voucher: mã giảm giá, admin tạo, customer claim/dùng.
+model Voucher {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  title       String
+  description String?
+  discountType String  // PERCENT | FIXED
+  discountValue Float  // percent (0-100) hoặc fixed amount
+  minOrder    Float?   // điều kiện đơn tối thiểu
+  maxDiscount Float?   // cap discount (cho PERCENT)
+  expiresAt   DateTime
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  claims      VoucherClaim[]
+}
+
+// VoucherClaim: liên kết Voucher ↔ User (1 user có thể claim nhiều voucher),
+// usedAt = null → chưa dùng; gán bookingId khi áp dụng vào đơn.
+model VoucherClaim {
+  id        String   @id @default(uuid())
+  voucherId String
+  userId    String
+  bookingId String?  // null nếu chưa dùng
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  voucher   Voucher  @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([voucherId, userId])
+  @@index([userId])
+}
+
+model WorkerProfile {
+  id                String    @id
+  user              User      @relation(fields: [id], references: [id])
+  identityNumber    String    @unique
+  idImageFront      String
+  idImageBack       String
+  portraitImage     String?
+  bio               String?
+  specialty         String?
+  kycStatus         KYCStatus @default(PENDING)
+  avgRating         Float     @default(5.0)
+  balance           Float     @default(0)
+  // Thợ chỉ online sau khi KYC được duyệt. Mặc định FALSE.
+  isOnline          Boolean   @default(false)
+  bankName          String?
+  bankAccountNumber String?
+  bankAccountName   String?
+}
+
+model Booking {
+  id          String        @id @default(uuid())
+  customerId  String
+  workerId    String?
+  serviceId   String
+  status      BookingStatus @default(PENDING)
+  address     String
+  lat         Float
+  lng         Float
+  totalPrice  Float         @default(0)
+  scheduledAt DateTime
+  notes       String?
+  images      String?
+  paymentMethod String        @default("CASH")
+  createdAt   DateTime      @default(now())
+
+  customer    User          @relation("CustomerBookings", fields: [customerId], references: [id])
+  worker      User?         @relation("WorkerJobs", fields: [workerId], references: [id])
+  service     Service       @relation(fields: [serviceId], references: [id])
+  items       OrderItem[]
+  transactions PaymentTransaction[]
+  messages     ChatMessage[]
+  review       Review?
+}
+
+model Review {
+  id          String   @id @default(uuid())
+  bookingId   String   @unique
+  customerId  String
+  workerId    String
+  rating      Int
+  comment     String?
+  createdAt   DateTime @default(now())
+
+  booking     Booking  @relation(fields: [bookingId], references: [id])
+  customer    User     @relation("CustomerReviews", fields: [customerId], references: [id])
+  worker      User     @relation("WorkerReviews", fields: [workerId], references: [id])
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  bookingId String
+  senderId  String
+  content   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  booking   Booking  @relation(fields: [bookingId], references: [id])
+}
+
+model OrderItem {
+  id        String    @id @default(uuid())
+  bookingId String
+  name      String
+  price     Float
+  quantity  Int
+  type      OrderItemType @default(SERVICE)
+  booking   Booking   @relation(fields: [bookingId], references: [id])
+}
+
+model PaymentTransaction {
+  id        String          @id @default(uuid())
+  bookingId String?
+  userId    String
+  amount    Float
+  type      TransactionType
+  status    TransactionStatus @default(COMPLETED)
+  notes     String?
+  createdAt DateTime        @default(now())
+
+  booking   Booking?        @relation(fields: [bookingId], references: [id])
+  user      User            @relation(fields: [userId], references: [id])
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String
+  icon      String
+  services  Service[]
+  createdAt DateTime  @default(now())
+}
+
+model Service {
+  id          String   @id @default(uuid())
+  categoryId  String
+  name        String
+  description String?
+  basePrice   Float
+  imageUrl    String?
+  commissionRate Float @default(10.0)
+  isActive    Boolean  @default(true)
+  rating      Float    @default(5.0)
+  category    Category @relation(fields: [categoryId], references: [id])
+  bookings    Booking[]
+  createdAt   DateTime @default(now())
+}
+
+enum Role {
+  CUSTOMER
+  WORKER
+  ADMIN
+}
+
+enum Status {
+  ACTIVE
+  BANNED
+  INACTIVE
+}
+
+enum KYCStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum BookingStatus {
+  PENDING
+  ACCEPTED
+  ARRIVING
+  IN_PROGRESS
+  QUOTED
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderItemType {
+  SERVICE
+  MATERIAL
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  PAYMENT
+  INCOME
+  COMMISSION
+  REFUND
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String?  // null if system-wide or for all admins
+  title     String
+  content   String
+  type      String   // FINANCE, KYC, ORDER, SYSTEM
+  role      Role     @default(ADMIN)
+  isRead    Boolean  @default(false)
+  metadata  String?  // JSON string for additional data (e.g. bookingId)
+  createdAt DateTime @default(now())
+}
+
+// Article (Tin tức): bài viết do admin đăng cho customer/worker đọc.
+// slug dùng làm URL friendly (vd /customer/tin-tuc/khuyen-mai-thang-5).
+// isPublished=false → bản nháp, KHÔNG hiện trên public list.
+model Article {
+  id           String   @id @default(uuid())
+  title        String
+  slug         String   @unique
+  excerpt      String?  // tóm tắt ngắn (hiện trên card list)
+  content      String   // body bài viết (markdown hoặc plain text)
+  thumbnailUrl String?  // ảnh đại diện
+  isPublished  Boolean  @default(true)
+  publishedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

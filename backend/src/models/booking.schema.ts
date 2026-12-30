@@ -1,0 +1,22 @@
+import { z } from 'zod';
+
+export const createBookingSchema = z.object({
+  body: z.object({
+    serviceId: z.string().min(1, 'Thiếu mã dịch vụ'),
+    address: z.string().min(1, 'Địa chỉ không được để trống'),
+    lat: z.number(),
+    lng: z.number(),
+    scheduledAt: z.string().optional(),
+    notes: z.string().optional(),
+    images: z.array(z.string()).optional(),
+    totalPrice: z.number().min(0).optional(),
+    paymentMethod: z.enum(['CASH', 'WALLET']).default('CASH'),
+  }),
+});
+
+export const cancelBookingSchema = z.object({
+  body: z.object({
+    reason: z.string().optional(),
+  }),
+});
+

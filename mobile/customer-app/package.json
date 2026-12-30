@@ -1,0 +1,9 @@
+{
+  "name": "thodung-customer",
+  "version": "1.0.0",
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.6.2"
+  }
+}

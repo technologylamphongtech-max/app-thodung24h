@@ -1,0 +1,1 @@
+var e={WALLET:!1,KYC:!1,ONLINE_PAYMENT:!1};export{e as t};

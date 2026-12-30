@@ -1,0 +1,13 @@
+{
+  "appId": "com.thodung.customer",
+  "appName": "Thợ Đụng",
+  "webDir": "www",
+  "server": {
+    "url": "https://app.thodung24h.com/khach-hang.html",
+    "cleartext": false,
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
