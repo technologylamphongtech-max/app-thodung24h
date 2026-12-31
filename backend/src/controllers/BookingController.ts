@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
 import { NotificationController } from './NotificationController';
+import { getPackagePrice } from '../utils/bookingPrice';
 
 export class BookingController {
   static async createBooking(req: Request, res: Response) {
@@ -223,20 +224,29 @@ export class BookingController {
         return res.status(400).json({ success: false, message: 'Đơn hàng không ở trạng thái cần xác nhận báo giá' });
       }
 
-      // Xoá items vật tư cũ + reset totalPrice về basePrice gốc + rollback status ARRIVING
+      // Xoá items vật tư cũ + đưa totalPrice về giá gói đã trừ mã giảm giá + rollback status ARRIVING
       // để thợ có cơ hội báo giá lại với mức giá phù hợp hơn.
-      const updated = await prisma.$transaction(async (tx: any) => {
+      const updated = await prisma.$transaction(async (tx) => {
+        const held = await tx.booking.updateMany({
+          where: { id, status: 'QUOTED' },
+          data: { status: 'ARRIVING' },
+        });
+        if (held.count === 0) return null;
+
+        const packagePrice = await getPackagePrice(tx, id);
         await tx.orderItem.deleteMany({ where: { bookingId: id, type: 'MATERIAL' } });
-        const svc = await tx.service.findUnique({ where: { id: booking.serviceId } });
         return tx.booking.update({
           where: { id },
           data: {
-            status: 'ARRIVING',
-            totalPrice: svc?.basePrice || booking.totalPrice,
+            totalPrice: packagePrice,
             notes: reason ? `${booking.notes || ''}\n[Từ chối báo giá] ${reason}`.trim() : booking.notes,
           },
         });
       });
+
+      if (!updated) {
+        return res.status(400).json({ success: false, message: 'Đơn hàng không ở trạng thái cần xác nhận báo giá' });
+      }
 
       // Thông báo cho thợ để báo giá lại
       if (booking.workerId) {
@@ -282,21 +292,37 @@ export class BookingController {
         });
       }
 
-      const updated = await prisma.booking.update({
-        where: { id },
-        data: {
-          status: 'CANCELLED',
-          notes: reason ? `${booking.notes || ''}\n[Huỷ] ${reason}`.trim() : booking.notes,
-        },
+      const updated = await prisma.$transaction(async (tx) => {
+        const cancelled = await tx.booking.updateMany({
+          where: { id, status: { in: ['PENDING', 'ACCEPTED'] } },
+          data: {
+            status: 'CANCELLED',
+            notes: reason ? `${booking.notes || ''}\n[Huỷ] ${reason}`.trim() : booking.notes,
+          },
+        });
+        if (cancelled.count === 0) return null;
+
+        // Trả lại mã giảm giá đã dùng cho đơn này để khách dùng cho đơn khác.
+        await tx.voucherClaim.updateMany({
+          where: { bookingId: id },
+          data: { usedAt: null, bookingId: null },
+        });
+        return tx.booking.findUniqueOrThrow({ where: { id } });
       });
+      if (!updated) {
+        return res.status(400).json({
+          success: false,
+          message: 'Chỉ có thể huỷ đơn khi đang tìm thợ hoặc thợ vừa nhận (chưa báo giá).',
+        });
+      }
 
       // Nếu đã có thợ nhận thì thông báo cho thợ
-      if (booking.workerId) {
+      if (updated.workerId) {
         await NotificationController.create({
           title: 'Khách đã huỷ đơn',
           content: `Đơn hàng #${id.slice(-4).toUpperCase()} đã bị khách huỷ.${reason ? ' Lý do: ' + reason : ''}`,
           type: 'ORDER',
-          userId: booking.workerId,
+          userId: updated.workerId,
           role: 'WORKER',
           metadata: JSON.stringify({ bookingId: id }),
         });

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import prisma from '../utils/prisma';
 import { NotificationController } from './NotificationController';
+import { getPackagePrice } from '../utils/bookingPrice';
 
 // Khoảng cách Haversine (km) giữa hai toạ độ.
 function haversine(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -274,12 +275,21 @@ export class PartnerController {
         });
       }
 
-      // Tính toán tổng tiền mới (Giá dịch vụ cơ bản + giá vật tư)
       const materialTotal = items.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0);
-      const newTotalPrice = (booking.service?.basePrice || 0) + materialTotal;
 
       // Chạy trong transaction để đảm bảo tính nhất quán
       const result = await prisma.$transaction(async (tx) => {
+        // Ghi trước để giữ đơn, rồi mới đọc giá: hai lần gửi sát nhau không tính trên số cũ,
+        // và không ghi đè đơn khách vừa đồng ý.
+        const held = await tx.booking.updateMany({
+          where: { id: bookingId, workerId, status: { in: ['ARRIVING', 'QUOTED'] } },
+          data: { status: 'QUOTED' }
+        });
+        if (held.count === 0) return null;
+
+        // Tổng tiền mới = giá gói đã trừ mã giảm giá + giá vật tư
+        const packagePrice = await getPackagePrice(tx, bookingId);
+
         // Xóa các vật tư cũ
         await tx.orderItem.deleteMany({
           where: { bookingId, type: 'MATERIAL' }
@@ -303,16 +313,23 @@ export class PartnerController {
           where: { id: bookingId },
           data: {
             status: 'QUOTED',
-            totalPrice: newTotalPrice
+            totalPrice: packagePrice + materialTotal
           },
           include: { items: true }
         });
       });
 
+      if (!result) {
+        return res.status(400).json({
+          success: false,
+          message: 'Đơn vừa thay đổi trạng thái. Vui lòng tải lại đơn trước khi báo giá.'
+        });
+      }
+
       // Thông báo cho Khách hàng
       await NotificationController.create({
         title: 'Thợ đã gửi báo giá',
-        content: `Báo giá ${newTotalPrice.toLocaleString('vi-VN')}đ cho đơn ${booking.service?.name || ''}. Vui lòng xác nhận để thợ tiến hành sửa chữa.`,
+        content: `Báo giá ${result.totalPrice.toLocaleString('vi-VN')}đ cho đơn ${booking.service?.name || ''}. Vui lòng xác nhận để thợ tiến hành sửa chữa.`,
         type: 'ORDER',
         userId: booking.customerId,
         role: 'CUSTOMER',
